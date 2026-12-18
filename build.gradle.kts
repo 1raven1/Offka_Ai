@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    // UI screenshot tests (Robolectric + Roborazzi): adds recordRoborazziDebug / verifyRoborazziDebug tasks.
+    alias(libs.plugins.roborazzi) apply false
 }
 
 tasks.register("clean", Delete::class) {

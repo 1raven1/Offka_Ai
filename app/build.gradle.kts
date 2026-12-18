@@ -2,7 +2,12 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    // Screenshot tests of the Compose UI on the JVM (no phone needed).
+    alias(libs.plugins.roborazzi)
 }
+
+// Reference frames live outside the repository so they never end up in git.
+val OFFKA_SCREENSHOT_DIR = "F:/Dewiar/Projects/AI/Ai_screenshots/roborazzi"
 
 android {
     namespace = "com.dewiar.offkaai"
@@ -68,6 +73,24 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    // --- UI screenshot tests on the JVM (Robolectric Native Graphics + Roborazzi) ---
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+            all { test ->
+                test.systemProperties["robolectric.pixelCopyRenderMode"] = "hardware"
+                // Where the reference PNGs are written (read by ScreensVisualTest).
+                test.systemProperties["offka.screenshot.dir"] = OFFKA_SCREENSHOT_DIR
+                test.maxHeapSize = "2048m"
+            }
+        }
+    }
+}
+
+roborazzi {
+    outputDir.set(file(OFFKA_SCREENSHOT_DIR))
 }
 
 dependencies {
@@ -85,4 +108,17 @@ dependencies {
     implementation(libs.okhttp)
 
     debugImplementation(libs.compose.ui.tooling)
+
+    // --- Screenshot test stack (Robolectric + Roborazzi) ---
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.junit)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
+    debugImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.roborazzi.core)
+    testImplementation(libs.roborazzi.junit.rule)
+    testImplementation(libs.roborazzi.compose)
 }
