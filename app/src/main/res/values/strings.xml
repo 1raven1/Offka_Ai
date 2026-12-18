@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Offka AI</string>
+    <string name="accessibility_service_label">Offka AI Screen Agent</string>
+    <string name="accessibility_service_description">
+        Читает элементы текущего экрана, чтобы локальная модель могла выполнить действие в приложении.
+    </string>
+</resources>

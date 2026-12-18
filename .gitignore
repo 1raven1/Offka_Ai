@@ -1,0 +1,35 @@
+# --- Gradle / build output ---
+.gradle/
+build/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.pid
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+
+# Signing / keystore (never commit release keys)
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+
+# --- Neural network weights and model artifacts (multi-GB, never in git) ---
+*.mnn
+*.weight
+*.gguf
+*.safetensors
+models/
+app/src/main/assets/models/
+*.bin
+!gradle/wrapper/gradle-wrapper.jar
+
+# Native build intermediates
+**/.cxx/
+**/obj/
+*.so.tmp
