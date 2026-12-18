@@ -1,5 +1,6 @@
 package com.dewiar.offkaai.engine
 
+import com.dewiar.offkaai.agent.AgentLog
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.text.Charsets
@@ -182,6 +183,7 @@ object LlmEngine {
         mmapSizeMb: Int = 0,
     ): Boolean {
         lastError = null
+        AgentLog.i("loadModel request dir=${modelDir.absolutePath} bridge=$bridgeLoaded threads=$threads")
         if (!bridgeLoaded) {
             lastError = "MNN bridge not loaded (liboffka_llm_jni.so missing)"
             return false
@@ -194,6 +196,7 @@ object LlmEngine {
 
         val weightBytes = File(modelDir, WEIGHT_FILE_NAME).length()
         val mmapMb = if (mmapSizeMb > 0) mmapSizeMb else maxOf(1024, (weightBytes / (1024L * 1024L)).toInt() + 512)
+        AgentLog.i("loadModel begin dir=${modelDir.absolutePath} threads=$threads opencl=$useOpencl mmapMb=$mmapMb cachedMmap=$cachedMmap")
         val created = runCatching {
             nativeCreate(
                 engineConfigFile(modelDir)?.absolutePath ?: "",
@@ -211,8 +214,10 @@ object LlmEngine {
 
         if (created == 0L) {
             lastError = lastError ?: "engine could not load the model"
+            AgentLog.w("loadModel FAILED: $lastError")
             return false
         }
+        AgentLog.i("loadModel OK handle=$created weights=${weightBytes}B")
 
         handle = created
         modelDirRef = modelDir

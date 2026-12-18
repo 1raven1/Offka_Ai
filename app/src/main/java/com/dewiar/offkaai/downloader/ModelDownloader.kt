@@ -43,6 +43,11 @@ class ModelDownloader {
             var writtenBytes: Long = 0L
             var totalBytes: Long = -1L
 
+            // A folder created by adb/shell is not writable for the app; report it instead of crashing.
+            if (!targetDir.isDirectory || !targetDir.canWrite()) {
+                return@withContext DownloadResult.Failed("no write access to ${targetDir.absolutePath}")
+            }
+
             val resumeFrom: Long = if (partFile.exists()) partFile.length() else 0L
             val requestBuilder = Request.Builder().url(url)
             if (resumeFrom > 0L) {
@@ -62,19 +67,25 @@ class ModelDownloader {
                     totalBytes = if (resumed) startFrom + body.contentLength() else body.contentLength()
                     writtenBytes = startFrom
                     val input = body.byteStream()
-                    val output = java.io.FileOutputStream(partFile, resumed)
                     try {
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val read: Int = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            writtenBytes += read
-                            onProgress(buildState(url, name, writtenBytes, totalBytes, DownloadStatus.RUNNING))
+                        val output = java.io.FileOutputStream(partFile, resumed)
+                        try {
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val read: Int = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                writtenBytes += read
+                                onProgress(buildState(url, name, writtenBytes, totalBytes, DownloadStatus.RUNNING))
+                            }
+                        } finally {
+                            output.close()
                         }
+                    } catch (e: java.io.IOException) {
+                        failure = "write error in ${targetDir.absolutePath}: ${e.message}"
                     } finally {
-                        output.close()
+                        input.close()
                     }
                 }
             } finally {

@@ -62,7 +62,7 @@ class ModelDownloadService : Service() {
 
         cancelDownload()
 
-        val modelsDir = AppPaths.modelsDir(this, subDir)
+        val modelsDir = AppPaths.privateModelDir(this, subDir) ?: AppPaths.modelsDir(this, subDir)
         if (modelsDir == null) {
             DownloadStateHolder.update { state ->
                 state.copy(status = DownloadStatus.FAILED, message = "External storage is unavailable")
@@ -113,7 +113,7 @@ class ModelDownloadService : Service() {
 
         cancelDownload()
 
-        val modelsDir = AppPaths.modelsDir(this, subDir)
+        val modelsDir = AppPaths.privateModelDir(this, subDir) ?: AppPaths.modelsDir(this, subDir)
         if (modelsDir == null) {
             DownloadStateHolder.update { state -> state.copy(status = DownloadStatus.FAILED, message = "External storage is unavailable") }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

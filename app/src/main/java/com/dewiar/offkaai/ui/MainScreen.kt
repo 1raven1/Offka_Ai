@@ -3,8 +3,11 @@ package com.dewiar.offkaai.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +28,11 @@ private enum class AppSection { CHAT, MODEL, SETTINGS }
 fun MainScreen() {
     val section = remember { mutableStateOf(AppSection.CHAT) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.systemBars),
+    ) {
         Text(
             text = "Offka AI",
             style = MaterialTheme.typography.headlineSmall,

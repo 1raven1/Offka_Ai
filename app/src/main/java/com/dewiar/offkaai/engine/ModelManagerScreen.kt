@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -18,20 +20,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.dewiar.offkaai.agent.AgentLog
 import com.dewiar.offkaai.downloader.AppPaths
 import com.dewiar.offkaai.downloader.DownloadStateHolder
 import com.dewiar.offkaai.downloader.DownloadStatus
 import com.dewiar.offkaai.downloader.ModelDownloadService
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Model manager: pick a model folder, download it from the VPS, check the files, load it into the engine. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelManagerScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val customUrl = remember { mutableStateOf("") }
     val download = DownloadStateHolder.state.collectAsState().value
     val onDevice = remember(download.status, download.message) { AppPaths.listModelDirs(context) }
@@ -40,6 +47,7 @@ fun ModelManagerScreen() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -60,7 +68,8 @@ fun ModelManagerScreen() {
             }
         }
 
-        val modelDir: File? = AppPaths.modelsDir(context, selectedDir.value)
+        val modelDir: File? = AppPaths.resolveModelDir(context, selectedDir.value)
+        Text(text = "Using folder: ${modelDir?.absolutePath ?: "unavailable"}", style = MaterialTheme.typography.bodySmall)
         ModelSetChecklist(modelDir)
 
         Button(
@@ -90,7 +99,9 @@ fun ModelManagerScreen() {
         ) { Text("Download this file") }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { loadModel(context, selectedDir.value) }) { Text("Load into engine") }
+            Button(onClick = { scope.launch(Dispatchers.IO) { loadModel(context, selectedDir.value) } }) {
+                Text("Load into engine")
+            }
             OutlinedButton(onClick = { LlmEngine.unloadModel() }) { Text("Unload") }
         }
         if (LlmEngine.errorText != null) {
@@ -124,14 +135,20 @@ private fun ModelSetChecklist(modelDir: File?) {
 }
 
 private fun loadModel(context: Context, subDir: String) {
-    val modelDir: File = AppPaths.modelsDir(context, subDir) ?: return
+    AgentLog.i("UI: Load into engine clicked subDir=$subDir")
+    val modelDir: File = AppPaths.resolveModelDir(context, subDir) ?: return
+    AgentLog.i("UI: resolved model folder ${modelDir.absolutePath}")
     val cacheDir: File? = AppPaths.engineCacheDir(context)
-    LlmEngine.loadModel(modelDir = modelDir, cacheDir = cacheDir, threads = 4, useOpencl = true)
+    val loaded = LlmEngine.loadModel(modelDir = modelDir, cacheDir = cacheDir, threads = 4, useOpencl = true)
+    if (!loaded) {
+        AgentLog.w("UI: load failed - ${LlmEngine.errorText ?: "unknown error"}")
+    }
 }
 
 private fun startModelSetDownload(context: Context, subDir: String) {
     val profile = ModelDownloadService.MODEL_PROFILES.firstOrNull { it.localDir == subDir }
     val vpsSubDir = profile?.vpsSubDir ?: ModelDownloadService.MODEL_SUBDIR
+    AgentLog.i("UI: download requested subDir=$subDir vpsSubDir=$vpsSubDir")
     context.startForegroundService(
         ModelDownloadService.startSetIntent(
             context,

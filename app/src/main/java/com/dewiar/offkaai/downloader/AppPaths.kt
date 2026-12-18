@@ -22,14 +22,39 @@ object AppPaths {
         return dir
     }
 
-    /** Every external folder that really holds an MNN model (it has llm.mnn.weight). */
+    /** Private folder the app can always write to: /data/.../files/<subDir> (adb-created external folders are not writable). */
+    fun privateModelDir(context: Context, subDir: String): File? {
+        val name = if (subDir.isBlank()) "models" else subDir
+        val dir = File(context.filesDir, name)
+        if (!dir.exists() && !dir.mkdirs()) return null
+        return dir
+    }
+
+    /** Folders that may hold a model: external files/<subDir> and the app-private files/<subDir>. */
+    fun modelCandidates(context: Context, subDir: String): List<File> {
+        val name = if (subDir.isBlank()) "models" else subDir
+        val out = ArrayList<File>()
+        context.getExternalFilesDir(null)?.let { out.add(File(it, name)) }
+        out.add(File(context.filesDir, name))
+        return out
+    }
+
+    /** The folder that really has the weights; falls back to the external one so downloads have a target. */
+    fun resolveModelDir(context: Context, subDir: String): File? =
+        modelCandidates(context, subDir).firstOrNull { File(it, "llm.mnn.weight").isFile } ?: modelsDir(context, subDir)
+
+    /** Model folder names present on the device (external and app-private). */
     fun listModelDirs(context: Context): List<String> {
-        val base = context.getExternalFilesDir(null) ?: return emptyList()
-        val children = base.listFiles()?.filter { it.isDirectory } ?: return emptyList()
-        return children
-            .filter { File(it, "llm.mnn.weight").isFile || File(it, "llm.mnn").isFile }
-            .map { it.name }
-            .sorted()
+        val bases = listOfNotNull(context.getExternalFilesDir(null), context.filesDir)
+        val names = sortedSetOf<String>()
+        for (base in bases) {
+            base.listFiles()?.forEach { child ->
+                if (child.isDirectory && (File(child, "llm.mnn.weight").isFile || File(child, "llm.mnn").isFile)) {
+                    names.add(child.name)
+                }
+            }
+        }
+        return names.toList()
     }
 
     /** Writable folder for MNN mmap / prefix-cache files so weights stay out of RAM. */
