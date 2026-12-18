@@ -12,6 +12,7 @@ import com.dewiar.offkaai.agent.AgentLog
 import com.dewiar.offkaai.engine.GenerationParams
 import com.dewiar.offkaai.engine.LlmEngine
 import com.dewiar.offkaai.ui.MainScreen
+import com.dewiar.offkaai.ui.theme.AppThemeState
 import com.dewiar.offkaai.ui.theme.OffkaAiTheme
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -19,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppThemeState.ensureLoaded(applicationContext)
         maybeAutoloadFromIntent()
         setContent {
             OffkaAiTheme {

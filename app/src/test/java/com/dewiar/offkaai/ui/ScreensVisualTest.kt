@@ -74,4 +74,16 @@ class ScreensVisualTest {
         rule.waitForIdle()
         captureScreenRoboImage(shotPath("04_settings"), options)
     }
+
+    /** Modal window check: the mirror URL dialog opened from the Model section. */
+    @Test
+    fun modelTabMirrorDialog() {
+        rule.onNodeWithText("Model").performClick()
+        rule.waitForIdle()
+        runCatching { rule.onNodeWithText("Single file URL (mirror)").performScrollTo() }
+        rule.onNodeWithText("Single file URL (mirror)").performClick()
+        // The dialog holds a text field: its blinking cursor keeps the app from ever going idle.
+        rule.mainClock.advanceTimeBy(600)
+        captureScreenRoboImage(shotPath("05_mirror_dialog"), options)
+    }
 }
