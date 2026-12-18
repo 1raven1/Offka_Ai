@@ -3,10 +3,14 @@ package com.dewiar.offkaai.engine
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,59 +27,126 @@ import com.dewiar.offkaai.downloader.DownloadStatus
 import com.dewiar.offkaai.downloader.ModelDownloadService
 import java.io.File
 
-/** Model manager: model file list + VPS download with progress. */
+/** Model manager: pick a model folder, download it from the VPS, check the files, load it into the engine. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelManagerScreen() {
     val context = LocalContext.current
-    val urlField = remember { mutableStateOf("") }
-    val sha256Field = remember { mutableStateOf("") }
+    val customUrl = remember { mutableStateOf("") }
     val download = DownloadStateHolder.state.collectAsState().value
+    val onDevice = remember(download.status, download.message) { AppPaths.listModelDirs(context) }
+    val selectedDir = remember { mutableStateOf(ModelDownloadService.MODEL_PROFILES.first().localDir) }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(text = "Engine available: ${LlmBridge.engineAvailable}")
-        Text(text = "Loaded model dir: ${LlmBridge.activeModelDir ?: "none"}")
-        Text(text = "Device folder: ${AppPaths.DEVICE_MODEL_PATH}")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = "MNN bridge linked: ${LlmEngine.isBridgeAvailable}")
+        Text(text = "Model loaded: ${LlmEngine.isModelLoaded}")
+        Text(text = "Device model root: ${AppPaths.DEVICE_MODEL_PATH}")
 
-        OutlinedTextField(
-            value = urlField.value,
-            onValueChange = { urlField.value = it },
-            label = { Text("Model URL on the VPS") },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Text(text = "Models on this device: ${if (onDevice.isEmpty()) "none yet" else onDevice.joinToString(", ")}",
+            style = MaterialTheme.typography.bodySmall)
 
-        Button(onClick = { startDownload(context, urlField.value, sha256Field.value) }) { Text(text = "Start download") }
-        OutlinedButton(onClick = { cancelDownload(context) }) { Text(text = "Cancel download") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices(onDevice).forEach { choice ->
+                if (choice.localDir == selectedDir.value) {
+                    Button(onClick = { selectedDir.value = choice.localDir }) { Text(choice.label) }
+                } else {
+                    OutlinedButton(onClick = { selectedDir.value = choice.localDir }) { Text(choice.label) }
+                }
+            }
+        }
+
+        val modelDir: File? = AppPaths.modelsDir(context, selectedDir.value)
+        ModelSetChecklist(modelDir)
+
+        Button(
+            onClick = { startModelSetDownload(context, selectedDir.value) },
+            enabled = download.status != DownloadStatus.RUNNING,
+        ) { Text("Download '${selectedDir.value}' from VPS") }
+
+        OutlinedButton(onClick = { cancelDownload(context) }) { Text("Cancel download") }
 
         if (download.status == DownloadStatus.RUNNING) {
             LinearProgressIndicator(progress = { download.fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
+            Text(text = "Downloaded ${formatBytes(download.downloadedBytes)} of ${formatBytesOrUnknown(download.totalBytes)}")
         }
-        Text(text = if (download.message.isEmpty()) "No active download" else download.message)
+        if (download.message.isNotEmpty()) {
+            Text(text = download.message, style = MaterialTheme.typography.bodySmall)
+        }
 
-        ModelFileList(dir = AppPaths.modelsDir(context))
+        OutlinedTextField(
+            value = customUrl.value,
+            onValueChange = { customUrl.value = it },
+            label = { Text("Single file URL (mirror)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = { startSingleDownload(context, customUrl.value, selectedDir.value) },
+            enabled = download.status != DownloadStatus.RUNNING && customUrl.value.isNotBlank(),
+        ) { Text("Download this file") }
 
-        Button(onClick = { LlmBridge.loadModel(AppPaths.modelsDir(context)?.absolutePath ?: "") }) {
-            Text(text = "Load model into engine")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { loadModel(context, selectedDir.value) }) { Text("Load into engine") }
+            OutlinedButton(onClick = { LlmEngine.unloadModel() }) { Text("Unload") }
+        }
+        if (LlmEngine.errorText != null) {
+            Text(text = "Engine error: ${LlmEngine.errorText}", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
+/** Known VPS models plus whatever folders already exist on the phone. */
+private data class Choice(val localDir: String, val vpsSubDir: String, val label: String)
+
+private fun choices(onDevice: List<String>): List<Choice> {
+    val known = ModelDownloadService.MODEL_PROFILES.map { Choice(it.localDir, it.vpsSubDir, it.label) }
+    val extra = onDevice
+        .filter { dir -> known.none { it.localDir == dir } && dir != "_stage" }
+        .map { Choice(it, "", "$it (on device)") }
+    return known + extra
+}
+
 @Composable
-private fun ModelFileList(dir: File?) {
-    val modelFiles: List<File> = if (dir == null || !dir.exists()) emptyList() else dir.listFiles()?.toList() ?: emptyList()
-    if (modelFiles.isEmpty()) {
-        Text(text = "Model folder is empty")
-    } else {
-        modelFiles.forEach { file -> Text(text = "${file.name}  ${formatBytes(file.length())}") }
+private fun ModelSetChecklist(modelDir: File?) {
+    ModelDownloadService.MODEL_FILES.forEach { fileName ->
+        val file: File? = modelDir?.let { File(it, fileName) }
+        val present: Boolean = file != null && file.isFile
+        Text(
+            text = (if (present) "OK   " else "MISS ") + fileName + "  " +
+                (if (present) formatBytes(file!!.length()) else "missing"),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
+}
+
+private fun loadModel(context: Context, subDir: String) {
+    val modelDir: File = AppPaths.modelsDir(context, subDir) ?: return
+    val cacheDir: File? = AppPaths.engineCacheDir(context)
+    LlmEngine.loadModel(modelDir = modelDir, cacheDir = cacheDir, threads = 4, useOpencl = true)
+}
+
+private fun startModelSetDownload(context: Context, subDir: String) {
+    val profile = ModelDownloadService.MODEL_PROFILES.firstOrNull { it.localDir == subDir }
+    val vpsSubDir = profile?.vpsSubDir ?: ModelDownloadService.MODEL_SUBDIR
+    context.startForegroundService(
+        ModelDownloadService.startSetIntent(
+            context,
+            ModelDownloadService.modelSetUrls(ModelDownloadService.MODEL_BASE_URL, vpsSubDir),
+            subDir,
+        ),
+    )
+}
+
+private fun startSingleDownload(context: Context, url: String, subDir: String) {
+    context.startForegroundService(ModelDownloadService.startIntent(context, url, null, subDir))
 }
 
 private fun cancelDownload(context: Context) {
     context.startService(ModelDownloadService.stopIntent(context))
-}
-
-private fun startDownload(context: Context, url: String, sha256: String) {
-    if (url.isBlank()) return
-    context.startForegroundService(ModelDownloadService.startIntent(context, url, sha256.ifBlank { null }))
 }
 
 private fun formatBytes(bytes: Long): String = when {
@@ -83,3 +154,5 @@ private fun formatBytes(bytes: Long): String = when {
     bytes < 1_048_576L -> "${bytes / 1024L} KB"
     else -> "${bytes / 1_048_576L} MB"
 }
+
+private fun formatBytesOrUnknown(bytes: Long): String = if (bytes <= 0L) "unknown" else formatBytes(bytes)

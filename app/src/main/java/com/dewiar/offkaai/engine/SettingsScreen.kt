@@ -26,8 +26,9 @@ fun SettingsScreen() {
     ) {
         Text(text = "Android API level: ${Build.VERSION.SDK_INT}")
         Text(text = "ABI in the APK: arm64-v8a only")
-        Text(text = "Engine loaded: ${LlmBridge.isModelLoaded}")
-        Text(text = "Defaults: maxNewTokens=${params.maxNewTokens} temperature=${params.temperature} topP=${params.topP}")
+        Text(text = "Engine loaded: ${LlmEngine.isModelLoaded}")
+        Text(text = "Bridge linked: ${LlmEngine.isBridgeAvailable}")
+        Text(text = "Defaults: maxNewTokens=${params.maxNewTokens} temperature=${params.temperature} topP=${params.topP} topK=${params.topK}")
 
         Button(onClick = { openAccessibilitySettings(context) }) {
             Text(text = "Open accessibility settings")

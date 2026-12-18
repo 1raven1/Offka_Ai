@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-import com.dewiar.offkaai.engine.LlmBridge
 import com.dewiar.offkaai.engine.ModelManagerScreen
 import com.dewiar.offkaai.engine.SettingsScreen
 
@@ -48,7 +47,7 @@ fun MainScreen() {
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
         when (section.value) {
-            AppSection.CHAT -> ChatPlaceholder()
+            AppSection.CHAT -> ChatScreen()
             AppSection.MODEL -> ModelManagerScreen()
             AppSection.SETTINGS -> SettingsScreen()
         }
@@ -68,15 +67,3 @@ private fun TabButton(title: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun ChatPlaceholder() {
-    Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Chat screen (skeleton)")
-        Text("Engine available: ${LlmBridge.engineAvailable}")
-        Text("Loaded model: ${LlmBridge.activeModelDir ?: "none"}")
-        Text("Message input and token streaming appear after the MNN bridge is linked.")
-    }
-}

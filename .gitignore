@@ -33,3 +33,14 @@ app/src/main/assets/models/
 **/.cxx/
 **/obj/
 *.so.tmp
+# --- MNN tooling build trees and logs (never in git) ---
+ml_tools/build*/
+ml_tools/MNN/
+ml_tools/models/
+ml_tools/venv/
+*.log
+
+# Local APK copies and experimental engine builds
+Backup/
+app/src/main/cpp/mnn_*/
+!gradle/wrapper/gradle-wrapper.jar
