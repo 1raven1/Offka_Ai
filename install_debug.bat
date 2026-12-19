@@ -8,7 +8,7 @@ cd /d "%~dp0"
 
 set "ADB=C:\Sdk\platform-tools\adb.exe"
 set "APK=app\build\outputs\apk\debug\app-debug.apk"
-set "PACKAGE=com.dewiar.offkaai"
+set "PACKAGE=com.agent.offkaai"
 
 if not exist "%ADB%" (
     echo adb.exe not found: %ADB%
@@ -30,5 +30,5 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo Launching %PACKAGE% ...
-"%ADB%" shell monkey -p com.dewiar.offkaai -c android.intent.category.LAUNCHER 1
+"%ADB%" shell monkey -p com.agent.offkaai -c android.intent.category.LAUNCHER 1
 exit /b 0

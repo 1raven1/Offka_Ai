@@ -28,7 +28,7 @@ copy_apk_to_backup.bat REM APK + лог в Ai_backup
 ## Структура модуля `app`
 
 ```
-app/src/main/java/com/dewiar/offkaai/
+app/src/main/java/com/agent/offkaai/
   MainActivity.kt
   ui/         MainScreen.kt, theme/      - три экрана: Chat / Model / Settings
   engine/     LlmBridge.kt (JNI facade), ModelManagerScreen.kt, SettingsScreen.kt
@@ -42,7 +42,7 @@ app/src/main/cpp/       CMakeLists.txt + engine_stub.cpp (заготовка п�
 - `android:largeHeap="true"` — модели в RAM занимают гигабайты.
 - `ndk { abiFilters += ["arm64-v8a"] }` — один ABI в APK.
 - `androidResources.noCompress = [mnn, weight, txt, json, gguf, safetensors, bin]` — веса не сжимаются (иначе MNN mmap читает битые данные).
-- Модель лежит в `getExternalFilesDir("models")` = `/sdcard/Android/data/com.dewiar.offkaai/files/models`.
+- Модель лежит в `getExternalFilesDir("models")` = `/sdcard/Android/data/com.agent.offkaai/files/models`.
 
 ## Что уже работает сейчас
 

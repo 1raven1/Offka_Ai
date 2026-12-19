@@ -68,7 +68,9 @@ $flags = @(
     '-DMNN_BUILD_SHARED_LIBS=ON',
     '-DMNN_BUILD_TEST=OFF',
     '-DMNN_BUILD_BENCHMARK=OFF',
-    '-DMNN_USE_LOGCAT=false',
+    # MNN's own error lines ("Cannot read model resource", "Load module failed") are what explains a load failure;
+    # with logcat off they never reach the phone log and every failed load looks like a silent crash.
+    '-DMNN_USE_LOGCAT=true',
     '-DMNN_USE_SSE=OFF',
     '-DMNN_BUILD_FOR_ANDROID_COMMAND=true',
     '-DNATIVE_LIBRARY_OUTPUT=.',

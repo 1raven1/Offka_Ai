@@ -15,7 +15,7 @@ REM ============================================================
 setlocal EnableExtensions EnableDelayedExpansion
 
 set "ADB=C:\Sdk\platform-tools\adb.exe"
-set "PKG=com.dewiar.offkaai"
+set "PKG=com.agent.offkaai"
 set "MODEL_SRC=L:\Model qwen\offka_qwen15b_mnn"
 set "SUBDIR=models15b"
 if not "%~1"=="" set "MODEL_SRC=%~1"

@@ -10,11 +10,11 @@ plugins {
 val OFFKA_SCREENSHOT_DIR = "F:/Dewiar/Projects/AI/Ai_screenshots/roborazzi"
 
 android {
-    namespace = "com.dewiar.offkaai"
+    namespace = "com.agent.offkaai"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.dewiar.offkaai"
+        applicationId = "com.agent.offkaai"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

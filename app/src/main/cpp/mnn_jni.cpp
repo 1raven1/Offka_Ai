@@ -1,5 +1,5 @@
 //
-// mnn_jni.cpp — JNI bridge between com.dewiar.offkaai.engine.LlmEngine and the MNN-LLM engine.
+// mnn_jni.cpp — JNI bridge between com.agent.offkaai.engine.LlmEngine and the MNN-LLM engine.
 //
 // Design notes (checked against ml_tools/MNN sources):
 //  - engine API: transformers/llm/engine/include/llm/llm.hpp (createLLM/load/set_config/response/generate)
@@ -233,7 +233,7 @@ jstring toJString(JNIEnv* env, const std::string& text) {
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeCreate(
+Java_com_agent_offkaai_engine_LlmEngine_nativeCreate(
         JNIEnv* env, jclass clazz, jstring configPath, jstring mmapDir, jint threads, jboolean useOpencl,
         jstring rawOverride, jboolean cachedMmap, jint mmapSizeMb) {
     const char* rawPath = env->GetStringUTFChars(configPath, nullptr);
@@ -264,27 +264,51 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeCreate(
                         path.c_str(), mmap.c_str(), (int)threads, (int)(useOpencl == JNI_TRUE),
                         (int)(cachedMmap == JNI_TRUE), (int)mmapSizeMb);
 
-    Llm* llm = Llm::createLLM(path);
-    if (llm == nullptr) {
-        __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "createLLM failed for %s", path.c_str());
+    Llm* llm = nullptr;
+    EngineState* state = nullptr;
+    try {
+        llm = Llm::createLLM(path);
+        if (llm == nullptr) {
+            __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "createLLM failed for %s", path.c_str());
+            return 0;
+        }
+        __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "createLLM returned an engine");
+
+        state = new EngineState();
+        state->llm = llm;
+        applyGenerationConfig(*state);
+        if (!mmap.empty() || threads > 0) {
+            const int sizeMb = (mmapSizeMb > 0) ? (int)mmapSizeMb : 1024;
+            llm->set_config(buildConfigJson(*state, mmap, threads > 0 ? threads : 4, useOpencl == JNI_TRUE,
+                                            cachedMmap == JNI_TRUE, sizeMb));
+            __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "set_config applied");
+        }
+
+        // Overrides come last but still before load(): backend/precision/memory are baked into the session there.
+        if (!overrideJson.empty()) {
+            llm->set_config(overrideJson);
+            __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "engine override applied: %s", overrideJson.c_str());
+        }
+
+        __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "Llm::load() begin");
+        if (!llm->load()) {
+            // A half-built engine must not be freed here: deleting it aborted the process (SIGABRT right after this
+            // line). The object is left allocated instead — one leaked engine per failed attempt costs less than
+            // closing the app under the user's finger.
+            __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "Llm::load() failed for %s", path.c_str());
+            delete state;
+            return 0;
+        }
+    } catch (const std::exception& error) {
+        // MNN throws when it cannot read a package; an exception crossing the JNI boundary made Android close the
+        // whole app without a word, which is what looked like "Load into engine throws me to the home screen".
+        __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "nativeCreate threw for %s: %s", path.c_str(), error.what());
+        delete state;
         return 0;
-    }
-    __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "createLLM returned an engine");
-
-    EngineState* state = new EngineState();
-    state->llm = llm;
-    applyGenerationConfig(*state);
-    if (!mmap.empty() || threads > 0) {
-        const int sizeMb = (mmapSizeMb > 0) ? (int)mmapSizeMb : 1024;
-        llm->set_config(buildConfigJson(*state, mmap, threads > 0 ? threads : 4, useOpencl == JNI_TRUE,
-                                        cachedMmap == JNI_TRUE, sizeMb));
-        __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "set_config applied");
-    }
-
-    // Overrides come last but still before load(): backend/precision/memory are baked into the session there.
-    if (!overrideJson.empty()) {
-        llm->set_config(overrideJson);
-        __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "engine override applied: %s", overrideJson.c_str());
+    } catch (...) {
+        __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "nativeCreate threw an unknown error for %s", path.c_str());
+        delete state;
+        return 0;
     }
 
     __android_log_print(ANDROID_LOG_INFO, OFFKA_TAG, "Llm::load() begin");
@@ -306,7 +330,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeCreate(
 }
 
 JNIEXPORT void JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeRelease(JNIEnv* env, jclass clazz, jlong handle) {
+Java_com_agent_offkaai_engine_LlmEngine_nativeRelease(JNIEnv* env, jclass clazz, jlong handle) {
     EngineState* state = nullptr;
     {
         const std::lock_guard<std::mutex> guard(gRegistryMutex);
@@ -322,7 +346,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeRelease(JNIEnv* env, jclass clazz
 }
 
 JNIEXPORT void JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeSetGenerationParams(
+Java_com_agent_offkaai_engine_LlmEngine_nativeSetGenerationParams(
         JNIEnv* env, jclass clazz, jlong handle, jint maxNewTokens, jfloat temperature, jfloat topP, jint topK) {
     EngineState* state = stateOf(handle);
     if (state == nullptr) {
@@ -338,7 +362,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeSetGenerationParams(
 
 /** Merge an arbitrary MNN LLM config JSON (precision, memory, attention_mode, ...) after the model is loaded. */
 JNIEXPORT jboolean JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeApplyRawConfig(
+Java_com_agent_offkaai_engine_LlmEngine_nativeApplyRawConfig(
         JNIEnv* env, jclass clazz, jlong handle, jstring json) {
     EngineState* state = stateOf(handle);
     if (state == nullptr || json == nullptr) {
@@ -357,7 +381,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeApplyRawConfig(
 }
 
 JNIEXPORT void JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeSetSystemPrompt(
+Java_com_agent_offkaai_engine_LlmEngine_nativeSetSystemPrompt(
         JNIEnv* env, jclass clazz, jlong handle, jstring prompt) {
     EngineState* state = stateOf(handle);
     if (state == nullptr || prompt == nullptr) {
@@ -379,7 +403,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeSetSystemPrompt(
 }
 
 JNIEXPORT void JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeResetChat(JNIEnv* env, jclass clazz, jlong handle) {
+Java_com_agent_offkaai_engine_LlmEngine_nativeResetChat(JNIEnv* env, jclass clazz, jlong handle) {
     EngineState* state = stateOf(handle);
     if (state == nullptr) {
         return;
@@ -395,7 +419,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeResetChat(JNIEnv* env, jclass cla
 }
 
 JNIEXPORT void JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeStopGeneration(JNIEnv* env, jclass clazz, jlong handle) {
+Java_com_agent_offkaai_engine_LlmEngine_nativeStopGeneration(JNIEnv* env, jclass clazz, jlong handle) {
     EngineState* state = stateOf(handle);
     if (state != nullptr) {
         state->stopRequested.store(true);
@@ -403,7 +427,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeStopGeneration(JNIEnv* env, jclas
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeGenerate(
+Java_com_agent_offkaai_engine_LlmEngine_nativeGenerate(
         JNIEnv* env, jclass clazz, jlong handle, jlong requestId, jstring userText) {
     EngineState* state = stateOf(handle);
     if (state == nullptr || userText == nullptr) {
@@ -416,7 +440,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeGenerate(
         env->ReleaseStringUTFChars(userText, raw);
     }
 
-    jclass engineClass = env->FindClass("com/dewiar/offkaai/engine/LlmEngine");
+    jclass engineClass = env->FindClass("com/agent/offkaai/engine/LlmEngine");
     if (engineClass == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "LlmEngine class not found");
         return toJString(env, "");
@@ -463,19 +487,28 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeGenerate(
 
     std::ostream output(&sink);
 
-    resetTerminalStatus(state->llm);
-    // max_new_tokens = 0 here: prefill only, then step one token at a time (Android streaming pattern).
-    state->llm->response(state->history, &output, "<eop>", 0);
-
     int produced = 0;
-    while (!state->stopRequested.load() && produced < state->maxNewTokens) {
-        const LlmContext* context = state->llm->getContext();
-        if (context != nullptr && context->status == LlmStatus::USER_CANCEL) {
-            break;
-        }
+    try {
         resetTerminalStatus(state->llm);
-        state->llm->generate(1);
-        produced++;
+        // max_new_tokens = 0 here: prefill only, then step one token at a time (Android streaming pattern).
+        state->llm->response(state->history, &output, "<eop>", 0);
+
+        while (!state->stopRequested.load() && produced < state->maxNewTokens) {
+            const LlmContext* context = state->llm->getContext();
+            if (context != nullptr && context->status == LlmStatus::USER_CANCEL) {
+                break;
+            }
+            resetTerminalStatus(state->llm);
+            state->llm->generate(1);
+            produced++;
+        }
+    } catch (const std::exception& error) {
+        // A throw in the decode loop used to end the process; now generation just stops and the app survives.
+        __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "generation threw: %s", error.what());
+        state->stopRequested.store(true);
+    } catch (...) {
+        __android_log_print(ANDROID_LOG_ERROR, OFFKA_TAG, "generation threw an unknown error");
+        state->stopRequested.store(true);
     }
 
     emitter.flush();
@@ -497,7 +530,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativeGenerate(
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativePerfInfo(JNIEnv* env, jclass clazz, jlong handle) {
+Java_com_agent_offkaai_engine_LlmEngine_nativePerfInfo(JNIEnv* env, jclass clazz, jlong handle) {
     EngineState* state = stateOf(handle);
     if (state == nullptr || state->llm == nullptr) {
         return toJString(env, "");
@@ -520,7 +553,7 @@ Java_com_dewiar_offkaai_engine_LlmEngine_nativePerfInfo(JNIEnv* env, jclass claz
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_dewiar_offkaai_engine_LlmEngine_nativeIsEngineAvailable(JNIEnv* env, jclass clazz) {
+Java_com_agent_offkaai_engine_LlmEngine_nativeIsEngineAvailable(JNIEnv* env, jclass clazz) {
     return JNI_TRUE;
 }
 

@@ -125,13 +125,13 @@ $env:PYTHONUTF8 = '1'
 
 - В каталоге модели обязателен **`config.json`** (не `llm_config.json`) — иначе `Llm::load()` возвращает false молча.
 - Модель должна лежать во внутреннем каталоге приложения. Файлы после `adb push` в
-  `Android/data/com.dewiar.offkaai/files` помечены `media_rw_data_file` и приложением не читаются:
-  `adb shell run-as com.dewiar.offkaai sh -c 'mkdir -p files/models && cp /storage/emulated/0/Android/data/com.dewiar.offkaai/files/models/* files/models/'`.
+  `Android/data/com.agent.offkaai/files` помечены `media_rw_data_file` и приложением не читаются:
+  `adb shell run-as com.agent.offkaai sh -c 'mkdir -p files/models && cp /storage/emulated/0/Android/data/com.agent.offkaai/files/models/* files/models/'`.
 - Кэш mmap движка изолирован на модель: `files/engine_cache/<имя модели>_<размер llm.mnn.weight>`. Общий кэш для
   двух моделей даёт мусорный вывод («HHH…») и падение скорости — MNN называет кэш-файлы весов по precision/memory/power
-  без идентификатора модели. Если кэш испорчен: `adb shell run-as com.dewiar.offkaai rm -rf files/engine_cache`.
+  без идентификатора модели. Если кэш испорчен: `adb shell run-as com.agent.offkaai rm -rf files/engine_cache`.
 - Тест из консоли (лог в logcat-теге `OffkaAi`, экран должен гореть):
-  `adb shell am start -n com.dewiar.offkaai/.MainActivity --es offka_autoload 1 --es offka_internal 1 --es offka_subdir models7b --es offka_prompt 'Name three planets' --es offka_tokens 24`
+  `adb shell am start -n com.agent.offkaai/.MainActivity --es offka_autoload 1 --es offka_internal 1 --es offka_subdir models7b --es offka_prompt 'Name three planets' --es offka_tokens 24`
   (`--es offka_nommap 1` — без mmap, `--es offka_cached_mmap 1` — разрешить переиспользование кэша,
   `--es offka_cfg precision=normal,memory=high` — override конфига движка).
 
